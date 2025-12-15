@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  nats-hub:
+    build: .
+    container_name: nats-hub-prod
+    restart: unless-stopped
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+      - "7422:7422"
+    volumes:
+      - ../shared-certs:/etc/nats/certs:ro
+      - ./logs:/var/log/nats
+    environment:
+      - NATS_SERVER_NAME=nats-hub-prod
+    networks:
+      - nats-network
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test: ["CMD", "nats-server", "--signal=status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  nats-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  logs:

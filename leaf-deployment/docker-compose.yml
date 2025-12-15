@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  nats-leaf:
+    build: .
+    container_name: nats-leaf-prod
+    restart: unless-stopped
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    volumes:
+      - ../shared-certs:/etc/nats/certs:ro
+      - ./logs:/var/log/nats
+    environment:
+      - NATS_SERVER_NAME=nats-leaf-prod
+      - HUB_IP_ADDRESS=${HUB_IP_ADDRESS:-192.168.1.100}
+    networks:
+      - nats-network
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    healthcheck:
+      test: ["CMD", "nats-server", "--signal=status"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      - config-updater
+
+  config-updater:
+    image: alpine:latest
+    container_name: nats-config-updater
+    volumes:
+      - .:/workspace
+    environment:
+      - HUB_IP_ADDRESS=${HUB_IP_ADDRESS:-192.168.1.100}
+    command: >
+      sh -c "
+        apk add --no-cache sed &&
+        sed -i 's/HUB_IP_ADDRESS/${HUB_IP_ADDRESS}/g' /workspace/nats-leaf.conf &&
+        echo 'Configuration updated with HUB_IP_ADDRESS=${HUB_IP_ADDRESS}'
+      "
+
+networks:
+  nats-network:
+    driver: bridge
+
+volumes:
+  logs:
