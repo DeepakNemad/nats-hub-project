@@ -4,33 +4,45 @@ services:
   nats-hub:
     build: .
     container_name: nats-hub-prod
-    restart: unless-stopped
+    hostname: nats-hub
     ports:
-      - "4222:4222"
-      - "8222:8222"
-      - "7422:7422"
+      - "4222:4222"    # NATS client port
+      - "8222:8222"    # HTTP monitoring
+      - "7422:7422"    # Leafnode port
     volumes:
-      - ../shared-certs:/etc/nats/certs:ro
-      - ./logs:/var/log/nats
+      - ../shared-certs:/certs:ro
+      - ../credentials:/creds:ro
+      - ./logs:/logs
+      - nats-data:/data
     environment:
-      - NATS_SERVER_NAME=nats-hub-prod
-    networks:
-      - nats-network
+      - NATS_CONFIG_FILE=/config/nats-hub.conf
     security_opt:
       - no-new-privileges:true
     read_only: true
     tmpfs:
-      - /tmp
-    ulimits:
-      nofile:
-        soft: 65536
-        hard: 65536
+      - /tmp:noexec,nosuid,size=100m
+    user: "1001:1001"
+    restart: unless-stopped
     healthcheck:
-      test: ["CMD", "nats-server", "--signal=status"]
+      test: ["CMD", "nats", "server", "check", "--server=nats://localhost:4222"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
-      start_period: 10s
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    networks:
+      - nats-network
+
+volumes:
+  nats-data:
+    driver: local
 
 networks:
   nats-network:
@@ -38,6 +50,3 @@ networks:
     ipam:
       config:
         - subnet: 172.20.0.0/16
-
-volumes:
-  logs:

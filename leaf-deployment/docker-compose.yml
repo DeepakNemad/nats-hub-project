@@ -4,53 +4,47 @@ services:
   nats-leaf:
     build: .
     container_name: nats-leaf-prod
-    restart: unless-stopped
+    hostname: nats-leaf
     ports:
-      - "4222:4222"
-      - "8222:8222"
+      - "4222:4222"    # NATS client port
+      - "8222:8222"    # HTTP monitoring
     volumes:
-      - ../shared-certs:/etc/nats/certs:ro
-      - ./logs:/var/log/nats
+      - ../shared-certs:/certs:ro
+      - ../nsc-accounts.conf:/config/nsc-accounts.conf:ro
+      - ../credentials:/creds:ro
+      - ./logs:/logs
+      - nats-data:/data
     environment:
-      - NATS_SERVER_NAME=nats-leaf-prod
-      - HUB_IP_ADDRESS=${HUB_IP_ADDRESS:-192.168.1.100}
-    networks:
-      - nats-network
+      - NATS_CONFIG_FILE=/config/nats-leaf.conf
+      - HUB_IP=${HUB_IP:-192.168.1.100}
     security_opt:
       - no-new-privileges:true
     read_only: true
     tmpfs:
-      - /tmp
-    ulimits:
-      nofile:
-        soft: 65536
-        hard: 65536
+      - /tmp:noexec,nosuid,size=100m
+    user: "1001:1001"
+    restart: unless-stopped
     healthcheck:
-      test: ["CMD", "nats-server", "--signal=status"]
+      test: ["CMD", "nats", "server", "check", "--server=nats://localhost:4222"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
-      start_period: 10s
-    depends_on:
-      - config-updater
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+    networks:
+      - nats-network
 
-  config-updater:
-    image: alpine:latest
-    container_name: nats-config-updater
-    volumes:
-      - .:/workspace
-    environment:
-      - HUB_IP_ADDRESS=${HUB_IP_ADDRESS:-192.168.1.100}
-    command: >
-      sh -c "
-        apk add --no-cache sed &&
-        sed -i 's/HUB_IP_ADDRESS/${HUB_IP_ADDRESS}/g' /workspace/nats-leaf.conf &&
-        echo 'Configuration updated with HUB_IP_ADDRESS=${HUB_IP_ADDRESS}'
-      "
+volumes:
+  nats-data:
+    driver: local
 
 networks:
   nats-network:
     driver: bridge
-
-volumes:
-  logs:
